@@ -89,7 +89,9 @@ for the user.
    restic init --repo <repo> --password-file ~/.config/restic/password
    ```
 
-   Tell the user to store it (principle 3) and get confirmation before step 6.
+   Tell the user to store it (principle 3), including the password of a separate
+   root-only repository from step 8. Before step 6 have the stored copy pasted back
+   and compared: a confirmation in words does not prove the right password was saved.
 5. **Dry run and review.** Run `restic backup --dry-run -vv`, save the output
    to `tmp/`, grep it, then delete it (§2).
    - Check a list that must be present (keys, config, notes, projects) and one
