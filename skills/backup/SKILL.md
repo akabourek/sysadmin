@@ -108,7 +108,10 @@ for the user.
    restored files afterwards (§2).
 8. **Capture what a home backup cannot see.** A root timer or a pull stream for
    `/etc`, database dumps, and lists of packages and enabled units. Files of a
-   running database are not a backup, so dump them.
+   running database are not a backup, so dump them. Keep this in a separate,
+   root-only repository, because it holds password hashes and keys. A system
+   service has no `$HOME`, so set `Environment=HOME=/root` or restic stops with
+   "unable to locate cache directory".
 9. **Schedule.** A systemd timer with `Persistent=true`, and a service with
    `ExecStartPre=/usr/bin/mountpoint -q <target>`, so an absent disk reports a
    failure. Add `OnFailure=` so that a failure is visible, and `--retry-lock`
@@ -165,3 +168,5 @@ units. Record what was missing in `backup.md` and fix the gap.
 | Passphrase stored next to the key in a backup profile | Whoever reads the backup gets into the machines |
 | Treating snapshots on the same filesystem as a backup | Gone together with the disk |
 | Calling it done after the first run | Unverified: run step 7 |
+| Trusting that an application's own backup runs because its timer is `enabled` | A stopped timer stays `enabled`. Check the time of the last run and of the next one |
+| Copying the files of a database that the application already dumps | A live copy with no guarantee of consistency, for data that is already covered. Find out what its backup carries first, and cover only the rest |
