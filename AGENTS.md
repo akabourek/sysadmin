@@ -206,10 +206,13 @@ skills/<name>/
 tmp/                   temporary files, ignored (§2)
 hosts/                 SEPARATE PRIVATE GIT REPOSITORY (sysadmin-hosts), ignored by this one
     README.md          registry of managed machines
+    BACKUPS.md         backup state of all machines at a glance
     sysadmin.toml      tool settings: language = "en" | "cs", [remote] machines managed over SSH
     <hostname>/
         facts.md       detected facts about the machine (distro, DE, package manager, …)
         NOTES.md       what is special about this machine, history of interventions
+        backup.md      what is backed up, where and when, last restore test, known gaps
+        restic-excludes.txt  what the machine's backup leaves out
         reports/       generated reports (Markdown), file name with a timestamp:
                        <TS>-check.md what was found, <TS>-intervention.md what was resolved
 ```
@@ -246,6 +249,7 @@ other agent uses this table. **When a request matches a skill, I read the whole
 | [`app-leftovers`](skills/app-leftovers/SKILL.md) | for leftovers of uninstalled software, orphaned configuration |
 | [`next-steps`](skills/next-steps/SKILL.md) | what to do next, where we left off |
 | [`add-host`](skills/add-host/SKILL.md) | to add a machine; also when working on a machine without `hosts/<hostname>/facts.md` |
+| [`backup`](skills/backup/SKILL.md) | about backups or restoring data on any machine; before an intervention that risks data |
 
 ## 6. Working principles
 
@@ -253,6 +257,10 @@ other agent uses this table. **When a request matches a skill, I read the whole
 - **Back up before editing.** Copy the configuration file first
   (`file.bak-YYYYMMDD`), then change it. The copy and its path are stated in
   the proposal.
+- **Know the state of the backup before a risky intervention.** When a change
+  could lose data (disks, upgrades, databases), the proposal states the age of
+  the last backup and of the last restore test from
+  `hosts/<hostname>/backup.md`, or says there is none.
 - **One change at a time**, so it is clear what caused what.
 - **Verify the result with the actual output** of a command, not with an
   assumption.

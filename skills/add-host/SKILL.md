@@ -268,7 +268,9 @@ another machine from here; that is done in B, on the machine itself.
    cloned over HTTPS and cannot be pushed from here, and on first contact also
    how the fingerprint of the machine key was verified.
 9. **The row in `hosts/README.md`** — the registry in the hosts repo — belongs
-   in the machine's commit. It concerns only this machine (§7).
+   in the machine's commit. It concerns only this machine (§7). The same goes
+   for a row in `hosts/BACKUPS.md`, with the state "none" until the `backup`
+   skill has been run for the machine.
 10. **Before the commit:**
     - Review `git -C hosts diff --cached`.
     - `git -C hosts diff --cached | grep -i 'PRIVATE KEY'` must return nothing.

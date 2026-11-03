@@ -135,6 +135,7 @@ Workflows the agent runs on request (in any language). Each lives in
 | `app-leftovers` | orphaned configuration and leftovers from uninstalled software |
 | `next-steps` | what to do next based on the machine's report history — "what next", "where did we leave off" |
 | `add-host` | adding another machine, including a headless one over SSH — "add a machine", "we are on a new machine" |
+| `backup` | backups and restores across machines, with verification — "is it backed up", "restore", "set up backups" |
 
 ## Security
 
