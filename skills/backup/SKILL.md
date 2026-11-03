@@ -26,7 +26,7 @@ to a chosen date, also after the loss of the whole machine.
 | The procedure | this file |
 | Overview of all machines | `hosts/BACKUPS.md` |
 | One machine: what, where, when, last restore test, known gaps | `hosts/<hostname>/backup.md` |
-| Its excludes | `hosts/<hostname>/restic-excludes.txt` |
+| Its excludes | `hosts/<hostname>/restic-excludes.txt` is the source of truth; units read a deployed copy (step 9) |
 | Repository password | a file with mode 600 outside both repositories, never printed and never committed (§7) |
 
 Files under `hosts/` are written in the hosts language (§6).
@@ -47,6 +47,8 @@ Read `hosts/<hostname>/backup.md`, then verify on the live system:
 restic snapshots --host host-1 --latest 1
 systemctl --user list-timers | grep -i restic    # or the system timer
 ```
+
+Compare the deployed excludes with `hosts/<hostname>/restic-excludes.txt`.
 
 Report per machine: age of the last snapshot, age of the last restore test,
 copies that exist, gaps. Stale means: the snapshot is older than the schedule
@@ -118,6 +120,11 @@ for the user.
    so that overlapping jobs wait. Retention:
    `restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune`.
    A monthly `restic check --read-data-subset=5%` catches damage early.
+
+   **A unit reads and runs nothing from a git working copy.** Deploy the
+   excludes to `~/.config/restic/excludes.txt` (for a root unit under
+   `/etc/restic/`, with scripts in `/usr/local/sbin/`) and point the unit
+   there. A change is deployed deliberately, after it is committed.
 10. **Further copies.** `restic copy --from-repo <repo>` to another device and
     to an encrypted repository off site. Verify them the same way.
 11. **Record.** Update `backup.md`, the row in `hosts/BACKUPS.md`, and a line in
@@ -167,6 +174,7 @@ units. Record what was missing in `backup.md` and fix the gap.
 | Mirror to a mount point on a `nofail` disk | Fills the system disk when the disk is absent |
 | Passphrase stored next to the key in a backup profile | Whoever reads the backup gets into the machines |
 | Treating snapshots on the same filesystem as a backup | Gone together with the disk |
+| A unit reading excludes or scripts from a git clone | A pull or an unfinished edit silently changes what is backed up, a moved clone stops the backup, and a root unit trusts a file the user can write |
 | Calling it done after the first run | Unverified: run step 7 |
 | Trusting that an application's own backup runs because its timer is `enabled` | A stopped timer stays `enabled`. Check the time of the last run and of the next one |
 | Copying the files of a database that the application already dumps | A live copy with no guarantee of consistency, for data that is already covered. Find out what its backup carries first, and cover only the rest |
