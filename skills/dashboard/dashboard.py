@@ -12,9 +12,11 @@ the script only keeps them and stamps them with the time of the review. The
 icon before the hostname comes from [kind] in hosts/sysadmin.toml.
 
 A row is stale when a report, NOTES.md or backup.md of that machine is newer
-than the stamp. The script reads only the repository and never contacts a
-machine. It refuses to run on a dashboard it cannot parse, because rewriting
-one would lose the reviewed next steps.
+than the stamp and the stamp is more than a week old. A younger row with a newer
+file keeps its current mark, but is still listed for review. The script reads
+only the repository and never contacts a machine. It refuses to run on a
+dashboard it cannot parse, because rewriting one would lose the reviewed next
+steps.
 """
 
 import argparse
@@ -129,6 +131,8 @@ LEVELS = {"ok": OK, "warn": WARN, "urgent": URGENT}
 KINDS = {"desktop": "🖥️", "notebook": "💻", "console": "🎮", "server": "🗄️"}
 # The cadence of the backup and security-audit skills: half a year.
 MAX_AGE_DAYS = 183
+# A review younger than this is not called stale, whatever changed since.
+STALE_AFTER = datetime.timedelta(days=7)
 UNREVIEWED_TEXT = f"{UNKNOWN} ?"
 COLUMN_COUNT = len(STRINGS["en"]["columns"])
 # Accepted when reading a stamp back, so a change of language keeps the reviews.
@@ -335,7 +339,8 @@ def main():
             as_of = f"{OK} {stamp_text(reviewed, S)}"
             newest = newest_source(host_dir, reports)
             if newest and newest[0] > reviewed:
-                as_of = f"{WARN} {stamp_text(reviewed, S)} · **{S['stale']}**"
+                if now - reviewed > STALE_AFTER:
+                    as_of = f"{WARN} {stamp_text(reviewed, S)} · **{S['stale']}**"
                 review.append(S["reason_newer"].format(host=host, source=newest[1]))
 
         kind = KINDS.get(kinds.get(host))

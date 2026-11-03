@@ -29,7 +29,7 @@ weak spots.
 | Backups | The row in `hosts/BACKUPS.md`, read by position: host, state, method, last backup, last restore test | The script. A wrong cell is fixed in `BACKUPS.md` |
 | Audit | Opening table of the newest `*-security.md`. Counts are as of that date, later fixes do not change them | The script |
 | Next step | The history of the machine | The agent, with `--set` |
-| As of | The time of the last `--set`, plus a stale mark when a report, `NOTES.md` or `backup.md` of the machine is newer | The script |
+| As of | The time of the last `--set`, plus a stale mark when a report, `NOTES.md` or `backup.md` of the machine is newer and the review is more than a week old | The script |
 
 ## What the status icons mean
 
@@ -38,7 +38,7 @@ weak spots.
 | Backups | Running, restore test under 6 months old. Or no backup and the state contains "deliberately" (the word for it in the hosts language) | Running, restore untested or the test is older | No backup, or no row |
 | Audit | No R1/R2, under 6 months old | Never run, older, or counts unreadable | The latest audit found R1 or R2. It stays red until a newer audit |
 | Next step | `ok`: nothing worth doing | `warn`: something to do | `urgent`: open R1, R2, P1 or P2, or the first audit of a machine the registry marks as critical |
-| As of | Current | Stale or never reviewed | not used |
+| As of | Current, or reviewed within the last week | Stale or never reviewed | not used |
 
 ## Rules of engagement
 
@@ -58,8 +58,10 @@ python3 skills/dashboard/dashboard.py
 ```
 
 This re-reads backups and audits, keeps the reviewed next steps and lists the
-rows to review. New machines appear on their own and removed ones drop out. A
-row is added once `hosts/<hostname>/facts.md` exists.
+rows to review. The list also holds a row with a newer file whose review is
+under a week old, which the table does not yet mark as stale. New machines
+appear on their own and removed ones drop out. A row is added once
+`hosts/<hostname>/facts.md` exists.
 
 ### 2. Review the listed rows
 
