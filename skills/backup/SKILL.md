@@ -174,6 +174,9 @@ units. Record what was missing in `backup.md` and fix the gap.
 | Mirror to a mount point on a `nofail` disk | Fills the system disk when the disk is absent |
 | Passphrase stored next to the key in a backup profile | Whoever reads the backup gets into the machines |
 | Treating snapshots on the same filesystem as a backup | Gone together with the disk |
+| Trusting `-i` and `IdentitiesOnly=yes` to select a restricted SSH key | Keys from the agent that match `IdentityFile` in `~/.ssh/config` go first, so a timer in a session with an agent logs in unrestricted and the forced command does not apply. Use `ssh -F /dev/null -o IdentityAgent=none` and test from the unit itself, not from a shell |
+| Expecting restic to skip the lock of an interrupted backup | `forget --prune` and `check` stop on it even when it is stale. Run `restic unlock` before maintenance, it removes only stale locks. A client that is often offline leaves such locks regularly |
+| Treating every restic exit code 1 as a harmless network failure | A real error looks like success. Stay quiet only if the target has become unreachable |
 | A unit reading excludes or scripts from a git clone | A pull or an unfinished edit silently changes what is backed up, a moved clone stops the backup, and a root unit trusts a file the user can write |
 | Calling it done after the first run | Unverified: run step 7 |
 | Trusting that an application's own backup runs because its timer is `enabled` | A stopped timer stays `enabled`. Check the time of the last run and of the next one |
