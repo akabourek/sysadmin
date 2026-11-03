@@ -270,7 +270,8 @@ another machine from here; that is done in B, on the machine itself.
 9. **The row in `hosts/README.md`** — the registry in the hosts repo — belongs
    in the machine's commit. It concerns only this machine (§7). The same goes
    for a row in `hosts/BACKUPS.md`, with the state "none" until the `backup`
-   skill has been run for the machine.
+   skill has been run for the machine, and for its type under `[kind]` in
+   `hosts/sysadmin.toml` (`desktop`, `notebook`, `console` or `server`).
 10. **Before the commit:**
     - Review `git -C hosts diff --cached`.
     - `git -C hosts diff --cached | grep -i 'PRIVATE KEY'` must return nothing.

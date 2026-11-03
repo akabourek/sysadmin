@@ -207,7 +207,8 @@ tmp/                   temporary files, ignored (§2)
 hosts/                 SEPARATE PRIVATE GIT REPOSITORY (sysadmin-hosts), ignored by this one
     README.md          registry of managed machines
     BACKUPS.md         backup state of all machines at a glance
-    sysadmin.toml      tool settings: language = "en" | "cs", [remote] machines managed over SSH
+    DASHBOARD.md       backups, audit and next step of all machines, generated (`dashboard` skill)
+    sysadmin.toml      tool settings: language = "en" | "cs", [remote] machines managed over SSH, [kind] machine types
     <hostname>/
         facts.md       detected facts about the machine (distro, DE, package manager, …)
         NOTES.md       what is special about this machine, history of interventions
@@ -250,6 +251,7 @@ other agent uses this table. **When a request matches a skill, I read the whole
 | [`next-steps`](skills/next-steps/SKILL.md) | what to do next, where we left off |
 | [`add-host`](skills/add-host/SKILL.md) | to add a machine; also when working on a machine without `hosts/<hostname>/facts.md` |
 | [`backup`](skills/backup/SKILL.md) | about backups or restoring data on any machine; before an intervention that risks data |
+| [`dashboard`](skills/dashboard/SKILL.md) | for an overview across all machines, or to refresh it; after work that changed a machine's backups, audit or next steps |
 
 ## 6. Working principles
 
@@ -268,6 +270,9 @@ other agent uses this table. **When a request matches a skill, I read the whole
   I am not sure, I say so plainly.
 - **Record what I did.** A non-trivial intervention goes into
   `hosts/<hostname>/NOTES.md` with a date — it will be needed next time.
+- **Keep the dashboard current.** When work changes a machine's backups, audit
+  or next steps, I refresh its row in `hosts/DASHBOARD.md` in the same round,
+  after recording the work (`dashboard` skill).
 - **Update both READMEs when needed.** The root `README.md` (public repository)
   describes how the repositories work — structure, setup on a new machine,
   supported environments, available playbooks and skills. `hosts/README.md`
