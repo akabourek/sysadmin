@@ -15,7 +15,8 @@ weak spots.
 
 1. **The table shows what the repository records, not the live state.** It
    contacts no machine. A backup date says how far the record reaches, not that
-   last night's run succeeded. When the user needs the live answer, that is the
+   last night's run succeeded. Once the record is older than the schedule it
+   names, the cell says so. When the user needs the live answer, that is the
    `backup` Check or a new audit.
 2. **A row that may be out of date says so.** A wrong next step that looks
    current is worse than a question mark. Only `dashboard.py` writes the file,
@@ -35,7 +36,7 @@ weak spots.
 
 | Column | 🟢 fine | 🟡 needs attention | 🔴 deal with first |
 |---|---|---|---|
-| Backups | Running, restore test under 6 months old. Or no backup and the state contains "deliberately" (the word for it in the hosts language) | Running, restore untested or the test is older | No backup, or no row |
+| Backups | Running, restore test under 6 months old. Or no backup and the state contains "deliberately" (the word for it in the hosts language) | Running, restore untested or the test is older. Or the recorded last backup is older than the schedule in the state ("daily", "weekly", "monthly" in the hosts language) plus a day | No backup, or no row |
 | Audit | No R1/R2, under 6 months old | Never run, older, or counts unreadable | The latest audit found R1 or R2. It stays red until a newer audit |
 | Next step | `ok`: nothing worth doing | `warn`: something to do | `urgent`: open R1, R2, P1 or P2, or the first audit of a machine the registry marks as critical |
 | As of | Current, or reviewed within the last week | Stale or never reviewed | not used |
@@ -119,5 +120,6 @@ after it. A decision the user made in chat goes into `NOTES.md` the same way.
 | Using `--set` without doing the review | A guess gets a current date and the stale mark disappears |
 | Fixing a backup cell here instead of in `BACKUPS.md` | The next run brings the old value back |
 | Reading the R1/R2 count as what is open today | It is the state on the audit date, so a fixed finding stays red until a new audit. What remains open is in the next step |
+| Leaving a yellow "record older than the schedule" as it is | It means only that nobody checked, not that the backup failed. Run the `backup` Check, update the date in `BACKUPS.md`, regenerate |
 | Reading a yellow "never" as harmless | The script does not know which machine is critical. The next step of a critical machine carries the red |
 | Copying the table into a public file | It is a map of weak spots, §8b applies |

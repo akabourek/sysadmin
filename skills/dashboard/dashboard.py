@@ -6,7 +6,10 @@ Usage:  python3 dashboard.py [--set HOST LEVEL TEXT]...
 One row per machine, with the backup state, the latest security audit and the
 next step. Backups come from hosts/BACKUPS.md and audits from the newest
 *-security.md report, both re-read on every run, and their status icons are
-computed from the record. The next step is a judgement the script cannot make
+computed from the record. A recorded last backup older than the schedule
+named in the state cell (daily, weekly, monthly) plus a day turns the backup
+cell yellow: the record no longer says whether the backups still run, which is
+the job of the backup skill's Check. The next step is a judgement the script cannot make
 (see the next-steps skill): the agent supplies it and its level with --set, and
 the script only keeps them and stamps them with the time of the review. The
 icon before the hostname comes from [kind] in hosts/sysadmin.toml.
@@ -60,6 +63,8 @@ STRINGS = {
         "columns": ["Host", "Backups", "Audit", "Next step", "As of"],
         "restore": "restore {date}",
         "restore_untested": "restore untested",
+        "record_old": "record older than the schedule",
+        "schedules": {"daily": 1, "weekly": 7, "monthly": 31},
         "no_backup_row": "not in BACKUPS.md",
         "deliberate": "deliberately",
         "never": "never",
@@ -100,6 +105,8 @@ STRINGS = {
         "columns": ["Stroj", "Zálohy", "Audit", "Další krok", "Aktuální k"],
         "restore": "obnova {date}",
         "restore_untested": "obnova nezkoušena",
+        "record_old": "záznam starší než interval",
+        "schedules": {"denně": 1, "týdně": 7, "měsíčně": 31},
         "no_backup_row": "chybí v BACKUPS.md",
         "deliberate": "záměrně",
         "never": "nikdy",
@@ -131,6 +138,9 @@ LEVELS = {"ok": OK, "warn": WARN, "urgent": URGENT}
 KINDS = {"desktop": "🖥️", "notebook": "💻", "console": "🎮", "server": "🗄️"}
 # The cadence of the backup and security-audit skills: half a year.
 MAX_AGE_DAYS = 183
+# Slack on top of a backup schedule before its record counts as old: a daily
+# backup recorded yesterday is still current.
+SCHEDULE_SLACK_DAYS = 1
 # A review younger than this is not called stale, whatever changed since.
 STALE_AFTER = datetime.timedelta(days=7)
 UNREVIEWED_TEXT = f"{UNKNOWN} ?"
@@ -168,6 +178,18 @@ def parse_date(text):
         except ValueError:
             pass
     return None
+
+
+def first_date(text):
+    """The first date in a cell, in either format, or None."""
+    m = re.search(r"\d{1,2}\. \d{1,2}\. \d{4}|\d{4}-\d{2}-\d{2}", text)
+    return parse_date(m.group(0)) if m else None
+
+
+def schedule_days(state, S):
+    """Days between backups, from the first schedule word in the state cell."""
+    words = re.findall(r"\w+", state.lower())
+    return next((S["schedules"][w] for w in words if w in S["schedules"]), None)
 
 
 def is_recent(when, now):
@@ -234,7 +256,12 @@ def backup_cell(row, S, now):
         tested = S["restore"].format(date=date)
     else:
         icon, tested = WARN, S["restore_untested"]
-    return f"{icon} {state} · {last} · {tested}"
+    cell = f"{state} · {last} · {tested}"
+    days, done = schedule_days(state, S), first_date(last)
+    if days and done and (now - done).days > days + SCHEDULE_SLACK_DAYS:
+        icon = WARN if icon == OK else icon
+        cell += f" · **{S['record_old']}**"
+    return f"{icon} {cell}"
 
 
 def audit_cell(reports, S, report_strings, now):
