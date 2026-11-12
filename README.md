@@ -139,7 +139,7 @@ Workflows the agent runs on request (in any language). Each lives in
 | `next-steps` | what to do next based on the machine's report history — "what next", "where did we leave off" |
 | `add-host` | adding another machine, including a headless one over SSH — "add a machine", "we are on a new machine" |
 | `backup` | backups and restores across machines, with verification — "is it backed up", "restore", "set up backups" |
-| `dashboard` | one table of backups, audit and next step for all machines, refreshed on request — "overview of all computers", "update the overview" |
+| `dashboard` | one table of backups, audit and next step for all machines, refreshed on request, starting with a live check of the backups — "overview of all computers", "update the overview" |
 
 ## Security
 

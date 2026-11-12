@@ -13,11 +13,12 @@ weak spots.
 
 **Two principles the whole skill rests on:**
 
-1. **The table shows what the repository records, not the live state.** It
-   contacts no machine. A backup date says how far the record reaches, not that
-   last night's run succeeded. Once the record is older than the schedule it
-   names, the cell says so. When the user needs the live answer, that is the
-   `backup` Check or a new audit.
+1. **The table shows what the repository records, not the live state.**
+   `dashboard.py` contacts no machine. A backup date says how far the record
+   reaches, not that last night's run succeeded. Once the record is older than
+   the schedule it names, the cell says so. That is why a refresh the user asks
+   for starts with the `backup` Check (step 0), so the record is current before
+   the table is built from it.
 2. **A row that may be out of date says so.** A wrong next step that looks
    current is worse than a question mark. Only `dashboard.py` writes the file,
    so the staleness marks stay truthful.
@@ -46,11 +47,22 @@ weak spots.
 | What | How |
 |---|---|
 | Reading the repository, running `dashboard.py`, writing `hosts/DASHBOARD.md` | Directly, without asking. |
-| Reading the live system or connecting to a machine | **Not done.** |
+| Reading the live backup state | Only in step 0, read-only per §3b, over SSH only to machines under `[remote]` (§4). Nothing else is read live |
 | Running what a row recommends | Only on the user's explicit instruction. |
 | Commit | To the hosts repository (§7), subject in the hosts language, listing the machines whose rows changed. |
 
 ## Procedure
+
+### 0. Refresh the backup state
+
+When the user asks to refresh or update the dashboard, run the **Check** of
+the `backup` skill for every machine in `hosts/BACKUPS.md` that has a backup
+first. Record each result as a row in the machine's `backup.md`, and move the
+dates and the "as of" line in `hosts/BACKUPS.md`. A machine that cannot be
+reached keeps its last date, and its `backup.md` row says so.
+
+Skip this step only when the dashboard is regenerated after work on one machine
+(below), or when the user says the backups should be left out.
 
 ### 1. Regenerate
 
@@ -120,6 +132,6 @@ after it. A decision the user made in chat goes into `NOTES.md` the same way.
 | Using `--set` without doing the review | A guess gets a current date and the stale mark disappears |
 | Fixing a backup cell here instead of in `BACKUPS.md` | The next run brings the old value back |
 | Reading the R1/R2 count as what is open today | It is the state on the audit date, so a fixed finding stays red until a new audit. What remains open is in the next step |
-| Leaving a yellow "record older than the schedule" as it is | It means only that nobody checked, not that the backup failed. Run the `backup` Check, update the date in `BACKUPS.md`, regenerate |
+| Refreshing the table without step 0 | Backup cells show the date of the last check, and a yellow "record older than the schedule" may mean only that nobody looked |
 | Reading a yellow "never" as harmless | The script does not know which machine is critical. The next step of a critical machine carries the red |
 | Copying the table into a public file | It is a map of weak spots, §8b applies |
