@@ -9,7 +9,7 @@ description: Use when the user asks for an overview across all managed machines,
 security audit and the next step, each cell with a status icon, and an icon for
 the type of the machine. It can be opened at any time, without an agent. It
 lives in the hosts repository and never leaves (§8), because it is a summary of
-weak spots.
+weak spots. The rows are sorted alphabetically by hostname.
 
 **Two principles the whole skill rests on:**
 

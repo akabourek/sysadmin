@@ -206,7 +206,7 @@ def read_kinds(hosts_dir):
 
 
 def list_hosts(hosts_dir):
-    """Machines with facts.md, in registry order. Returns (hosts, unregistered)."""
+    """Machines with facts.md, sorted by hostname. Returns (hosts, unregistered)."""
     found = {p.parent.name for p in hosts_dir.glob("*/facts.md")}
     registry = hosts_dir / "README.md"
     listed = []
@@ -216,7 +216,7 @@ def list_hosts(hosts_dir):
             if m and m.group(1) in found and m.group(1) not in listed:
                 listed.append(m.group(1))
     unregistered = sorted(found - set(listed))
-    return listed + unregistered, unregistered
+    return sorted(listed + unregistered), unregistered
 
 
 def read_backups(path, S):
