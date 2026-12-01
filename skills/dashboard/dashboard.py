@@ -14,6 +14,11 @@ the job of the backup skill's Check. The next step is a judgement the script can
 the script only keeps them and stamps them with the time of the review. The
 icon before the hostname comes from [kind] in hosts/sysadmin.toml.
 
+Each cell links to the file its state is drawn from: the hostname to the
+machine's NOTES.md (its history, which the next step is judged from), the
+backup state to its backup.md, the audit date to the report, and a stale mark
+to the file that is newer than the review.
+
 A row is stale when a report, NOTES.md or backup.md of that machine is newer
 than the stamp and the stamp is more than a week old. A younger row with a newer
 file keeps its current mark, but is still listed for review. The script reads
@@ -148,9 +153,15 @@ COLUMN_COUNT = len(STRINGS["en"]["columns"])
 # Accepted when reading a stamp back, so a change of language keeps the reviews.
 STAMP_FORMATS = ["%d. %m. %Y %H:%M", "%Y-%m-%d %H:%M"]
 
-# The first cell is `host`, in the dashboard preceded by the icon of its type.
-HOST_ROW = re.compile(r"^\|\s*(?:\S+\s+)?`([^`]+)`\s*\|")
+# The first cell is `host`, in the dashboard preceded by the icon of its type
+# and wrapped in a link.
+HOST_ROW = re.compile(r"^\|\s*(?:\S+\s+)?\[?`([^`]+)`(?:\]\([^)]*\))?\s*\|")
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def link(text, target):
+    """A Markdown link, target relative to hosts/ where DASHBOARD.md lives."""
+    return f"[{text}]({target.as_posix()})"
 
 
 def split_row(line):
@@ -241,14 +252,15 @@ def clean(cell):
     return LINK.sub(r"\1", cell).replace("**", "").strip()
 
 
-def backup_cell(row, S, now):
+def backup_cell(row, S, now, source):
+    """source: the file the state links to, the machine's backup.md when it has one."""
     if row is None:
-        return f"{URGENT} **{S['no_backup_row']}**"
+        return f"{URGENT} **{link(S['no_backup_row'], source)}**"
     state, last, restore = clean(row[1]), clean(row[3]), clean(row[4])
     if not re.search(r"\d", last):
         if S["deliberate"] in state.lower():
-            return f"{OK} {state}"
-        return f"{URGENT} **{state}**"
+            return f"{OK} {link(state, source)}"
+        return f"{URGENT} **{link(state, source)}**"
     # A restore test is recorded as a date first, optionally with a note.
     if restore[:1].isdigit():
         date = restore.split(",")[0].strip()
@@ -256,7 +268,7 @@ def backup_cell(row, S, now):
         tested = S["restore"].format(date=date)
     else:
         icon, tested = WARN, S["restore_untested"]
-    cell = f"{state} · {last} · {tested}"
+    cell = f"{link(state, source)} · {last} · {tested}"
     days, done = schedule_days(state, S), first_date(last)
     if days and done and (now - done).days > days + SCHEDULE_SLACK_DAYS:
         icon = WARN if icon == OK else icon
@@ -264,7 +276,7 @@ def backup_cell(row, S, now):
     return f"{icon} {cell}"
 
 
-def audit_cell(reports, S, report_strings, now):
+def audit_cell(reports, S, report_strings, now, hosts_dir):
     """R1 or R2 stay red until a newer audit: pairing them with later fixes is
     a judgement, and that belongs to the next step."""
     audits = [r for r in reports if r["type"] == "security"]
@@ -272,7 +284,7 @@ def audit_cell(reports, S, report_strings, now):
         return f"{WARN} **{S['never']}**"
     latest = audits[-1]
     counts = dict(re.findall(r"(R[1-4]) (\d+)", summary(latest["text"], report_strings)))
-    date = S["date"](latest["when"])
+    date = link(S["date"](latest["when"]), latest["path"].relative_to(hosts_dir))
     if "R1" not in counts or "R2" not in counts:
         return f"{WARN} {date} · {S['unknown']}"
     serious = [f"{counts[c]}× {c}" for c in ("R1", "R2") if counts[c] != "0"]
@@ -306,13 +318,13 @@ def read_existing(path, S):
 
 
 def newest_source(host_dir, reports):
-    """(time, name) of the newest file the review of this machine depends on."""
-    sources = [(r["when"], r["path"].name) for r in reports]
+    """(time, path) of the newest file the review of this machine depends on."""
+    sources = [(r["when"], r["path"]) for r in reports]
     for name in ("NOTES.md", "backup.md"):
         p = host_dir / name
         if p.exists():
             modified = datetime.datetime.fromtimestamp(p.stat().st_mtime)
-            sources.append((modified.replace(second=0, microsecond=0), name))
+            sources.append((modified.replace(second=0, microsecond=0), p))
     return max(sources, default=None)
 
 
@@ -367,15 +379,22 @@ def main():
             newest = newest_source(host_dir, reports)
             if newest and newest[0] > reviewed:
                 if now - reviewed > STALE_AFTER:
-                    as_of = f"{WARN} {stamp_text(reviewed, S)} · **{S['stale']}**"
-                review.append(S["reason_newer"].format(host=host, source=newest[1]))
+                    stale = link(S["stale"], newest[1].relative_to(hosts_dir))
+                    as_of = f"{WARN} {stamp_text(reviewed, S)} · **{stale}**"
+                review.append(S["reason_newer"].format(host=host, source=newest[1].name))
 
         kind = KINDS.get(kinds.get(host))
         if kind is None:
             bad_kinds.append(host)
-        rows.append([f"{kind or UNKNOWN} `{host}`",
-                     backup_cell(backups.get(host), S, now),
-                     audit_cell(reports, S, report_strings, now), text, as_of])
+        notes = host_dir / "NOTES.md"
+        history = notes if notes.exists() else host_dir / "facts.md"
+        backup_md = host_dir / "backup.md"
+        backup_source = backup_md if backup_md.exists() else hosts_dir / "BACKUPS.md"
+        rows.append([f"{kind or UNKNOWN} {link(f'`{host}`', history.relative_to(hosts_dir))}",
+                     backup_cell(backups.get(host), S, now,
+                                 backup_source.relative_to(hosts_dir)),
+                     audit_cell(reports, S, report_strings, now, hosts_dir),
+                     text, as_of])
 
     lines = [S["title"], ""]
     lines += [line.format(now=stamp_text(now, S)) for line in S["intro"]]

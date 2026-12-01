@@ -33,6 +33,12 @@ weak spots. The rows are sorted alphabetically by hostname.
 | Next step | The history of the machine | The agent, with `--set` |
 | As of | The time of the last `--set`, plus a stale mark when a report, `NOTES.md` or `backup.md` of the machine is newer and the review is more than a week old | The script |
 
+Each cell links to the file its state is drawn from, relative to `hosts/`:
+the hostname to the machine's `NOTES.md` (`facts.md` when there is none), the
+backup state to its `backup.md` (`BACKUPS.md` when there is none), the audit
+date to the security report, and the stale mark to the file that is newer than
+the review.
+
 ## What the status icons mean
 
 | Column | 🟢 fine | 🟡 needs attention | 🔴 deal with first |
