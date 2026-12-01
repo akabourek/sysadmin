@@ -413,6 +413,10 @@ lie on the next machine.
 - Record a P1/P2 finding in `NOTES.md` with a date, even if it is not fixed
   right away — the next run will tell whether it is getting worse.
 - Reports and intervention logs stay in `hosts/<hostname>/reports/`.
+- **Process the report into `hosts/<hostname>/todo.md`**: the `next-steps`
+  skill through its step 5. Every item the report leaves open gets a row,
+  every item it resolved moves to *Closed*. Until then the dashboard shows the
+  report as unprocessed.
 - All of it is inside the working copy (`hosts/` is the hosts repository cloned
   into it), so writing it needs no approval.
 

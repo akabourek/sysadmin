@@ -394,6 +394,10 @@ type for cleanup.
   it is not an orphan. Without the reason the next run will find it again.
 - Anything specific to this machine belongs in `hosts/<hostname>/`, not in the
   skill — anywhere else it would lie on the next computer.
+- **Process the report into `hosts/<hostname>/todo.md`**: the `next-steps`
+  skill through its step 5. Every item the report leaves open gets a row,
+  every item it resolved moves to *Closed*. Until then the dashboard shows the
+  report as unprocessed.
 
 ## Common mistakes
 

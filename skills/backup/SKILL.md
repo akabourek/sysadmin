@@ -26,6 +26,7 @@ to a chosen date, also after the loss of the whole machine.
 | The procedure | this file |
 | Overview of all machines | `hosts/BACKUPS.md` |
 | One machine: what, where, when, last restore test, known gaps | `hosts/<hostname>/backup.md` |
+| What is left to do about the gaps | a row each in `hosts/<hostname>/todo.md` (`next-steps` skill); a gap the user accepted is closed there with a link to `backup.md` |
 | Its excludes | `hosts/<hostname>/restic-excludes.txt` is the source of truth; units read a deployed copy (step 9) |
 | Repository password | a file with mode 600 outside both repositories, never printed and never committed (§7) |
 
@@ -51,7 +52,8 @@ systemctl --user list-timers | grep -i restic    # or the system timer
 Compare the deployed excludes with `hosts/<hostname>/restic-excludes.txt`.
 
 Report per machine: age of the last snapshot, age of the last restore test,
-copies that exist, gaps. Stale means: the snapshot is older than the schedule
+copies that exist, gaps. A new gap, or one that a Check or Set up closed, goes
+into `todo.md` in the same round. Stale means: the snapshot is older than the schedule
 promises, or the restore test is older than 6 months.
 
 ## Set up

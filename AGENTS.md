@@ -207,11 +207,12 @@ tmp/                   temporary files, ignored (§2)
 hosts/                 SEPARATE PRIVATE GIT REPOSITORY (sysadmin-hosts), ignored by this one
     README.md          registry of managed machines
     BACKUPS.md         backup state of all machines at a glance
-    DASHBOARD.md       backups, audit and next step of all machines, generated (`dashboard` skill)
+    DASHBOARD.md       backups, audit, next step and processed reports of all machines, generated (`dashboard` skill)
     sysadmin.toml      tool settings: language = "en" | "cs", [remote] machines managed over SSH, [kind] machine types
     <hostname>/
         facts.md       detected facts about the machine (distro, DE, package manager, …)
         NOTES.md       what is special about this machine, history of interventions
+        todo.md        open items of the machine, none is ever deleted (`next-steps` skill)
         backup.md      what is backed up, where and when, last restore test, known gaps
         restic-excludes.txt  what the machine's backup leaves out
         reports/       generated reports (Markdown), file name with a timestamp:
@@ -248,10 +249,10 @@ other agent uses this table. **When a request matches a skill, I read the whole
 | [`system-check`](skills/system-check/SKILL.md) | to check the logs or system health; before and after a larger intervention |
 | [`security-audit`](skills/security-audit/SKILL.md) | for a security audit, what is exposed, open ports, hardening |
 | [`app-leftovers`](skills/app-leftovers/SKILL.md) | for leftovers of uninstalled software, orphaned configuration |
-| [`next-steps`](skills/next-steps/SKILL.md) | what to do next, where we left off |
+| [`next-steps`](skills/next-steps/SKILL.md) | what to do next, where we left off; after any report, to process it into `todo.md` |
 | [`add-host`](skills/add-host/SKILL.md) | to add a machine; also when working on a machine without `hosts/<hostname>/facts.md` |
 | [`backup`](skills/backup/SKILL.md) | about backups or restoring data on any machine; before an intervention that risks data |
-| [`dashboard`](skills/dashboard/SKILL.md) | for an overview across all machines, or to refresh it; after work that changed a machine's backups, audit or next steps |
+| [`dashboard`](skills/dashboard/SKILL.md) | for an overview across all machines, or to refresh it; after work that changed a machine's backups, audit, reports or open items |
 
 ## 6. Working principles
 
@@ -270,9 +271,13 @@ other agent uses this table. **When a request matches a skill, I read the whole
   I am not sure, I say so plainly.
 - **Record what I did.** A non-trivial intervention goes into
   `hosts/<hostname>/NOTES.md` with a date — it will be needed next time.
-- **Keep the dashboard current.** When work changes a machine's backups, audit
-  or next steps, I refresh its row in `hosts/DASHBOARD.md` in the same round,
-  after recording the work (`dashboard` skill).
+- **Nothing open is forgotten.** Every open item of a machine has a row in
+  `hosts/<hostname>/todo.md` until it is done or consciously closed, and
+  a row is never deleted, only closed with a reference. Every report I write
+  I process into it in the same round (`next-steps` skill, step 5).
+- **Keep the dashboard current.** When work changes a machine's backups, audit,
+  reports or open items, I regenerate `hosts/DASHBOARD.md` in the same round,
+  after recording the work (`dashboard` skill). Only its script writes it.
 - **Update both READMEs when needed.** The root `README.md` (public repository)
   describes how the repositories work — structure, setup on a new machine,
   supported environments, available playbooks and skills. `hosts/README.md`

@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
 """Generator of the cross-machine overview, hosts/DASHBOARD.md.
 
-Usage:  python3 dashboard.py [--set HOST LEVEL TEXT]...
+Usage:  python3 dashboard.py
 
-One row per machine, with the backup state, the latest security audit and the
-next step. Backups come from hosts/BACKUPS.md and audits from the newest
-*-security.md report, both re-read on every run, and their status icons are
-computed from the record. A recorded last backup older than the schedule
-named in the state cell (daily, weekly, monthly) plus a day turns the backup
-cell yellow: the record no longer says whether the backups still run, which is
-the job of the backup skill's Check. The next step is a judgement the script cannot make
-(see the next-steps skill): the agent supplies it and its level with --set, and
-the script only keeps them and stamps them with the time of the review. The
-icon before the hostname comes from [kind] in hosts/sysadmin.toml.
+One row per machine, with the backup state, the latest security audit, the
+next step and whether the machine's reports are processed. Everything is read
+from the repository on every run, and nothing is kept from the previous
+dashboard, so the file can be regenerated at any time, by anyone:
 
-Each cell links to the file its state is drawn from: the hostname to the
-machine's NOTES.md (its history, which the next step is judged from), the
-backup state to its backup.md, the audit date to the report, and a stale mark
-to the file that is newer than the review.
+- backups from hosts/BACKUPS.md. A recorded last backup older than the
+  schedule named in the state cell (daily, weekly, monthly) plus a day turns
+  the cell yellow: the record no longer says whether the backups still run,
+  which is the job of the backup skill's Check;
+- the audit from the newest *-security.md report;
+- the next step from the machine's open-items list, hosts/<hostname>/todo.md:
+  its first open item by tier, with the number of the others. An item open
+  for longer than OLD_DAYS is counted, because it should be done or closed;
+- "processed" from the "Processed up to:" line of todo.md: a report newer than
+  it may hold items that are in no list yet, and the cell turns red. This is
+  what keeps an item from being forgotten;
+- the icon before the hostname from [kind] in hosts/sysadmin.toml.
 
-A row is stale when a report, NOTES.md or backup.md of that machine is newer
-than the stamp and the stamp is more than a week old. A younger row with a newer
-file keeps its current mark, but is still listed for review. The script reads
-only the repository and never contacts a machine. It refuses to run on a
-dashboard it cannot parse, because rewriting one would lose the reviewed next
-steps.
+Which items are open is a judgement the script cannot make (see the next-steps
+skill). The agent keeps todo.md, the script only reads it. Each cell links to
+the file its state is drawn from. The script never contacts a machine.
 """
 
 import argparse
@@ -38,7 +37,8 @@ import tomllib
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "next-steps"))
 from next_steps import STRINGS as REPORT_STRINGS  # noqa: E402
-from next_steps import load_language, read_reports, repo_root, summary  # noqa: E402
+from next_steps import (load_language, read_reports, read_todo,  # noqa: E402
+                        repo_root, summary, unprocessed)
 
 
 def date_en(d):
@@ -60,12 +60,13 @@ STRINGS = {
             "It shows what the repository records, machines are not contacted. "
             "Backups come from [BACKUPS.md](BACKUPS.md), the audit from the "
             "newest `*-security.md` (counts as of the audit date), the next "
-            "step is reviewed by the agent from the machine's history.",
+            "step is the first open item of the machine's `todo.md`. "
+            "Processed says whether every report is reflected in `todo.md`.",
             "",
             "🟢 fine · 🟡 needs attention · 🔴 deal with first · ❔ unknown  ",
             "🖥️ desktop · 💻 notebook · 🎮 game console · 🗄️ server",
         ],
-        "columns": ["Host", "Backups", "Audit", "Next step", "As of"],
+        "columns": ["Host", "Backups", "Audit", "Next step", "Processed"],
         "restore": "restore test {date}",
         "restore_untested": "no verified restore test",
         "record_old": "record older than the schedule",
@@ -75,21 +76,22 @@ STRINGS = {
         "never": "never",
         "clean": "no R1/R2",
         "unknown": "counts unknown",
-        "not_reviewed": "not reviewed",
-        "stale": "stale",
+        "no_todo": "todo.md missing",
+        "todo_unreadable": "todo.md unreadable",
+        "nothing": "nothing to do",
+        "old": "{n}× open over {days} days",
+        "unprocessed": "{n}× unprocessed",
+        "no_reports": "no reports",
         "done": "{path}: {count} machines",
-        "to_review": "To review:",
-        "reason_never": "{host}: never reviewed",
-        "reason_newer": "{host}: {source} is newer than the review",
-        "all_reviewed": "All rows are reviewed and current.",
+        "to_do": "Needs work:",
+        "reason_no_todo": "{host}: no todo.md, create it from the history (next-steps skill)",
+        "reason_unprocessed": "{host}: {n} report(s) after the processed line of todo.md, from {name}",
+        "reason_bad": "{host}: todo.md: {error}",
+        "reason_marker": "{host}: todo.md: the processed line names {name}, which is not in reports/",
+        "reason_old": "{host}: {n} item(s) open over {days} days: do them or close them",
+        "all_done": "Every machine has todo.md and every report is processed.",
         "not_registered": "{host}: not in hosts/README.md (AGENTS.md §4)",
         "bad_kind": "{host}: missing or invalid type in [kind] of hosts/sysadmin.toml",
-        "unknown_host": "unknown machine {host!r}, expected one of: {hosts}",
-        "empty_text": "{host}: the next step is empty",
-        "bad_row": "{path}: cannot parse the row of {host}, expected {n} cells. "
-                   "Fix the file first, nothing was written.",
-        "bad_stamp": "{path}: {host}: cannot parse the time {stamp!r}. "
-                     "Fix the file first, nothing was written.",
         "bad_backups": "{path}: expected a first table with at least 5 columns "
                        "(host, state, method, last backup, last restore test)",
     },
@@ -101,13 +103,14 @@ STRINGS = {
             "",
             "Ukazuje, co je zapsané v repozitáři, stroje se nekontaktují. "
             "Zálohy jsou z [BACKUPS.md](BACKUPS.md), audit z nejnovějšího "
-            "`*-security.md` (počty k datu auditu), další krok posuzuje agent "
-            "z historie stroje.",
+            "`*-security.md` (počty k datu auditu), další krok je první "
+            "otevřený bod z `todo.md` stroje. Zapracováno říká, jestli jsou "
+            "v `todo.md` promítnuté všechny reporty.",
             "",
             "🟢 v pořádku · 🟡 pozornost · 🔴 řešit prioritně · ❔ neznámé  ",
             "🖥️ desktop · 💻 notebook · 🎮 herní konzole · 🗄️ server",
         ],
-        "columns": ["Stroj", "Zálohy", "Audit", "Další krok", "Aktuální k"],
+        "columns": ["Stroj", "Zálohy", "Audit", "Další krok", "Zapracováno"],
         "restore": "test obnovy {date}",
         "restore_untested": "bez ověřeného testu obnovy",
         "record_old": "záznam starší než interval",
@@ -117,21 +120,22 @@ STRINGS = {
         "never": "nikdy",
         "clean": "bez R1/R2",
         "unknown": "počty neznámé",
-        "not_reviewed": "neposouzeno",
-        "stale": "zastaralé",
+        "no_todo": "chybí todo.md",
+        "todo_unreadable": "todo.md nejde přečíst",
+        "nothing": "nic k řešení",
+        "old": "{n}× otevřeno přes {days} dní",
+        "unprocessed": "nezapracováno: {n}×",
+        "no_reports": "bez reportů",
         "done": "{path}: strojů {count}",
-        "to_review": "K posouzení:",
-        "reason_never": "{host}: nikdy neposouzeno",
-        "reason_newer": "{host}: {source} je novější než posouzení",
-        "all_reviewed": "Všechny řádky jsou posouzené a aktuální.",
+        "to_do": "K řešení:",
+        "reason_no_todo": "{host}: chybí todo.md, založit z historie (skill next-steps)",
+        "reason_unprocessed": "{host}: reportů po řádku Zapracováno v todo.md: {n}, od {name}",
+        "reason_bad": "{host}: todo.md: {error}",
+        "reason_marker": "{host}: todo.md: řádek Zapracováno uvádí {name}, který v reports/ není",
+        "reason_old": "{host}: bodů otevřených přes {days} dní: {n}, udělat, nebo uzavřít",
+        "all_done": "Všechny stroje mají todo.md a všechny reporty jsou zapracované.",
         "not_registered": "{host}: chybí v hosts/README.md (AGENTS.md §4)",
         "bad_kind": "{host}: chybí nebo neplatný typ v [kind] v hosts/sysadmin.toml",
-        "unknown_host": "neznámý stroj {host!r}, známé jsou: {hosts}",
-        "empty_text": "{host}: další krok je prázdný",
-        "bad_row": "{path}: nejde přečíst řádek stroje {host}, očekávám buněk: {n}. "
-                   "Nejdřív soubor oprav, nic se nezapsalo.",
-        "bad_stamp": "{path}: {host}: nejde přečíst čas {stamp!r}. "
-                     "Nejdřív soubor oprav, nic se nezapsalo.",
         "bad_backups": "{path}: čekám první tabulku s aspoň 5 sloupci "
                        "(stroj, stav, způsob, poslední záloha, poslední test obnovy)",
     },
@@ -139,22 +143,17 @@ STRINGS = {
 
 OK, WARN, URGENT = "🟢", "🟡", "🔴"
 UNKNOWN = "❔"
-LEVELS = {"ok": OK, "warn": WARN, "urgent": URGENT}
 KINDS = {"desktop": "🖥️", "notebook": "💻", "console": "🎮", "server": "🗄️"}
 # The cadence of the backup and security-audit skills: half a year.
 MAX_AGE_DAYS = 183
 # Slack on top of a backup schedule before its record counts as old: a daily
 # backup recorded yesterday is still current.
 SCHEDULE_SLACK_DAYS = 1
-# A review younger than this is not called stale, whatever changed since.
-STALE_AFTER = datetime.timedelta(days=7)
-UNREVIEWED_TEXT = f"{UNKNOWN} ?"
+# An open item older than this should be done or consciously closed.
+OLD_DAYS = 60
 COLUMN_COUNT = len(STRINGS["en"]["columns"])
-# Accepted when reading a stamp back, so a change of language keeps the reviews.
-STAMP_FORMATS = ["%d. %m. %Y %H:%M", "%Y-%m-%d %H:%M"]
 
-# The first cell is `host`, in the dashboard preceded by the icon of its type
-# and wrapped in a link.
+# The first cell of a registry row is `host`.
 HOST_ROW = re.compile(r"^\|\s*(?:\S+\s+)?\[?`([^`]+)`(?:\]\([^)]*\))?\s*\|")
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
@@ -171,15 +170,6 @@ def split_row(line):
 
 def stamp_text(when, S):
     return f"{S['date'](when)} {when:%H:%M}"
-
-
-def parse_stamp(text):
-    for fmt in STAMP_FORMATS:
-        try:
-            return datetime.datetime.strptime(text, fmt)
-        except ValueError:
-            pass
-    return None
 
 
 def parse_date(text):
@@ -294,38 +284,6 @@ def audit_cell(reports, S, report_strings, now, hosts_dir):
     return f"{icon} {date} · {S['clean']}"
 
 
-def read_existing(path, S):
-    """{host: (next step, review time or None)} from the current dashboard."""
-    if not path.exists():
-        return {}
-    out = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        m = HOST_ROW.match(line)
-        if not m:
-            continue
-        host, cells = m.group(1), split_row(line)
-        if len(cells) != COLUMN_COUNT:
-            sys.exit(S["bad_row"].format(path=path, host=host, n=COLUMN_COUNT))
-        stamp = cells[4].split(" · ")[0].lstrip(OK + WARN + URGENT + " ").strip()
-        if stamp.startswith("**"):  # never reviewed
-            out[host] = (cells[3], None)
-            continue
-        when = parse_stamp(stamp)
-        if when is None:
-            sys.exit(S["bad_stamp"].format(path=path, host=host, stamp=stamp))
-        out[host] = (cells[3], when)
-    return out
-
-
-def newest_source(host_dir, reports):
-    """(time, path) of the newest file the review of this machine depends on."""
-    sources = [(r["when"], r["path"]) for r in reports]
-    for name in ("NOTES.md", "backup.md"):
-        p = host_dir / name
-        if p.exists():
-            modified = datetime.datetime.fromtimestamp(p.stat().st_mtime)
-            sources.append((modified.replace(second=0, microsecond=0), p))
-    return max(sources, default=None)
 
 
 def to_cell(text):
@@ -333,14 +291,49 @@ def to_cell(text):
     return re.sub(r"(?<!\\)\|", r"\\|", " ".join(text.split()))
 
 
+def next_step_cell(todo, todo_link, S, now):
+    """The first open item by tier (file order within a tier), and the rest
+    as (+N). Tier 1 is red. Returns (cell, number of old items)."""
+    if todo is None:
+        return f"{URGENT} **{S['no_todo']}**", 0
+    if todo["errors"]:
+        return f"{UNKNOWN} **{link(S['todo_unreadable'], todo_link)}**", 0
+    items = sorted(todo["open"], key=lambda it: it["tier"])
+    if not items:
+        return f"{OK} {link(S['nothing'], todo_link)}", 0
+    first = items[0]
+    icon = URGENT if first["tier"] == 1 else WARN
+    cell = f"{icon} {link(to_cell(clean(first['what'])), todo_link)}"
+    if len(items) > 1:
+        cell += f" (+{len(items) - 1})"
+    old = sum(1 for it in items
+              if (d := parse_date(it["since"])) and (now - d).days > OLD_DAYS)
+    if old:
+        cell += f" · **{S['old'].format(n=old, days=OLD_DAYS)}**"
+    return cell, old
+
+
+def processed_cell(reports, todo, hosts_dir, S):
+    """Green with the date of the last processed report, red with a link to
+    the first report that is not in todo.md yet. Returns (cell, pending)."""
+    pending = unprocessed(reports, todo)
+    if todo is None and not reports:
+        return f"{URGENT} **{S['no_todo']}**", pending
+    if pending:
+        text = S["unprocessed"].format(n=len(pending))
+        return (f"{URGENT} **{link(text, pending[0]['path'].relative_to(hosts_dir))}**",
+                pending)
+    if not reports:
+        return f"{OK} {S['no_reports']}", pending
+    last = reports[-1]
+    return (f"{OK} {link(stamp_text(last['when'], S), last['path'].relative_to(hosts_dir))}",
+            pending)
+
+
 def main():
-    ap = argparse.ArgumentParser(
-        description="Generate the cross-machine overview, hosts/DASHBOARD.md")
-    ap.add_argument("--set", nargs=3, action="append", default=[],
-                    metavar=("HOST", "LEVEL", "TEXT"),
-                    help="record the reviewed next step of a machine, LEVEL is "
-                         f"one of: {', '.join(LEVELS)}; repeatable")
-    a = ap.parse_args()
+    argparse.ArgumentParser(
+        description="Generate the cross-machine overview, hosts/DASHBOARD.md, "
+                    "from the repository").parse_args()
 
     root = repo_root()
     lang = load_language(root, None)
@@ -351,50 +344,46 @@ def main():
 
     hosts, unregistered = list_hosts(hosts_dir)
     backups = read_backups(hosts_dir / "BACKUPS.md", S)
-    existing = read_existing(path, S)
     kinds = read_kinds(hosts_dir)
     now = datetime.datetime.now().replace(second=0, microsecond=0)
 
-    for host, level, text in a.set:
-        if host not in hosts:
-            sys.exit(S["unknown_host"].format(host=host, hosts=", ".join(hosts)))
-        if level not in LEVELS:
-            ap.error(f"LEVEL must be one of: {', '.join(LEVELS)}")
-        if not text.strip():
-            sys.exit(S["empty_text"].format(host=host))
-        existing[host] = (f"{LEVELS[level]} {to_cell(text)}", now)
-
-    rows, review, bad_kinds = [], [], []
+    rows, work, bad_kinds = [], [], []
     for host in hosts:
         host_dir = hosts_dir / host
         reports_dir = host_dir / "reports"
         reports = read_reports(reports_dir) if reports_dir.is_dir() else []
-        text, reviewed = existing.get(host, (UNREVIEWED_TEXT, None))
+        todo_path = host_dir / "todo.md"
+        todo = read_todo(todo_path)
+        todo_link = todo_path.relative_to(hosts_dir)
 
-        if reviewed is None:
-            as_of = f"{WARN} **{S['not_reviewed']}**"
-            review.append(S["reason_never"].format(host=host))
+        step, old = next_step_cell(todo, todo_link, S, now)
+        done, pending = processed_cell(reports, todo, hosts_dir, S)
+
+        if todo is None:
+            work.append(S["reason_no_todo"].format(host=host))
         else:
-            as_of = f"{OK} {stamp_text(reviewed, S)}"
-            newest = newest_source(host_dir, reports)
-            if newest and newest[0] > reviewed:
-                if now - reviewed > STALE_AFTER:
-                    stale = link(S["stale"], newest[1].relative_to(hosts_dir))
-                    as_of = f"{WARN} {stamp_text(reviewed, S)} · **{stale}**"
-                review.append(S["reason_newer"].format(host=host, source=newest[1].name))
+            work += [S["reason_bad"].format(host=host, error=e) for e in todo["errors"]]
+            names = {r["path"].name for r in reports}
+            if todo["processed"] and todo["processed"] not in names:
+                work.append(S["reason_marker"].format(host=host, name=todo["processed"]))
+            if pending:
+                work.append(S["reason_unprocessed"].format(
+                    host=host, n=len(pending), name=pending[0]["path"].name))
+            if old:
+                work.append(S["reason_old"].format(host=host, n=old, days=OLD_DAYS))
 
-        kind = KINDS.get(kinds.get(host))
-        if kind is None:
-            bad_kinds.append(host)
         notes = host_dir / "NOTES.md"
         history = notes if notes.exists() else host_dir / "facts.md"
         backup_md = host_dir / "backup.md"
         backup_source = backup_md if backup_md.exists() else hosts_dir / "BACKUPS.md"
+        kind = KINDS.get(kinds.get(host))
+        if kind is None:
+            bad_kinds.append(host)
         rows.append([f"{kind or UNKNOWN} {link(f'`{host}`', history.relative_to(hosts_dir))}",
                      backup_cell(backups.get(host), S, now,
                                  backup_source.relative_to(hosts_dir)),
                      audit_cell(reports, S, report_strings, now, hosts_dir),
-                     text, as_of])
+                     step, done])
 
     lines = [S["title"], ""]
     lines += [line.format(now=stamp_text(now, S)) for line in S["intro"]]
@@ -408,12 +397,12 @@ def main():
         print(S["not_registered"].format(host=host))
     for host in bad_kinds:
         print(S["bad_kind"].format(host=host))
-    if review:
-        print(S["to_review"])
-        for line in review:
+    if work:
+        print(S["to_do"])
+        for line in work:
             print(f"  {line}")
     else:
-        print(S["all_reviewed"])
+        print(S["all_done"])
 
 
 if __name__ == "__main__":

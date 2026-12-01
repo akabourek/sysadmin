@@ -272,6 +272,10 @@ another machine from here; that is done in B, on the machine itself.
    for a row in `hosts/BACKUPS.md`, with the state "none" until the `backup`
    skill has been run for the machine, and for its type under `[kind]` in
    `hosts/sysadmin.toml` (`desktop`, `notebook`, `console` or `server`).
+   And for `hosts/<hostname>/todo.md`, the open-items list in the format of
+   the `next-steps` skill: "Processed up to: —" (no reports yet) and the
+   never-run checks as tier 2 rows — system check, security audit, backups.
+   The first audit of a machine the registry marks as critical is tier 1.
 10. **Before the commit:**
     - Review `git -C hosts diff --cached`.
     - `git -C hosts diff --cached | grep -i 'PRIVATE KEY'` must return nothing.

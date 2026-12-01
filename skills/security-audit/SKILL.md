@@ -492,6 +492,10 @@ system check.
   all over again.
 - **An R1/R2 finding that was not fixed**: record it with the date — the next
   run will recognize that it is still there.
+- **Process the report into `hosts/<hostname>/todo.md`**: the `next-steps`
+  skill through its step 5. Every item the report leaves open gets a row,
+  every item it resolved moves to *Closed*. Until then the dashboard shows the
+  report as unprocessed.
 - **Compare with the previous audit**: `ls hosts/$(hostname)/reports/*-security.md`
   and `git diff --no-index` between them (`hosts/` is a separate repository,
   ignored by this one). A new open port compared with the previous run is a

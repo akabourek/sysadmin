@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collector of open items from the report history of one machine.
 
-Usage:  python3 next_steps.py [--host host-1] [--all] [--days 400] [--lang en|cs]
+Usage:  python3 next_steps.py [--host host-1] [--new] [--all] [--days 400] [--lang en|cs]
 
 Reads hosts/<hostname>/reports/*.md and prints structured input:
 when each type of check last ran, how it turned out, and the verbatim content
@@ -12,6 +12,11 @@ The script **only collects**. It does not pair findings with interventions and
 recommends nothing - that is the model's job, because pairing is fuzzy and a
 script would be confidently wrong. The report formats are described in the
 SKILL.md of each skill.
+
+With --new it reads only the reports not yet processed into the machine's
+open-items list, hosts/<hostname>/todo.md (the reports after its "Processed up
+to:" line), and prints the open items of that list first. read_todo() parses
+the list for the dashboard as well.
 
 Report language comes from --lang, else from `language` in hosts/sysadmin.toml,
 else "en". Section headings are recognised in that language only.
@@ -107,6 +112,12 @@ STRINGS = {
                         "do not write these sections.",
         "findings_title": "== FINDINGS ==",
         "findings_intro": "Latest report of each type. --all prints the whole history.",
+        "todo_marker": "Processed up to:",
+        "todo_title": "== OPEN ITEMS (todo.md) ==",
+        "todo_missing": "missing {path} — no open-items list yet, all reports are unprocessed",
+        "todo_none": "None.",
+        "todo_bad": "{path}: {error}",
+        "new_none": "No report after {name}, todo.md is up to date.",
         "no_dir": "missing {dir} — this machine has no history yet",
         "no_reports": "no report named <YYYY-MM-DD_HHMM>-<type>.md in {dir}",
     },
@@ -149,6 +160,12 @@ STRINGS = {
         "carried_none": "Žádná. Buď je historie krátká, nebo reporty tyto sekce nepíší.",
         "findings_title": "== NÁLEZY ==",
         "findings_intro": "Poslední report každého typu. Celou historii vypíše --all.",
+        "todo_marker": "Zapracováno po:",
+        "todo_title": "== OTEVŘENÉ BODY (todo.md) ==",
+        "todo_missing": "chybí {path} — seznam otevřených bodů zatím není, nezapracované jsou všechny reporty",
+        "todo_none": "Žádné.",
+        "todo_bad": "{path}: {error}",
+        "new_none": "Po {name} žádný report není, todo.md je aktuální.",
         "no_dir": "chybí {dir} — na tomhle stroji zatím žádná historie není",
         "no_reports": "v {dir} není žádný report s názvem <RRRR-MM-DD_HHMM>-<typ>.md",
     },
@@ -160,6 +177,80 @@ FILE_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})-([a-z]+)\.md$")
 SEVERITY = re.compile(r"\*\*([PRJC][1-4])\*\*")
 CODE_HEADING = re.compile(r"^([PRJC][1-4])\b")
 BULLET = re.compile(r"^(?:[-*]\s+|\d+\.\s+)(.*)$")
+
+
+# Open-items list, hosts/<hostname>/todo.md. The first table holds the open
+# items, the second the closed ones; columns are read by position, because the
+# headings are in the language of the hosts repository.
+TODO_OPEN_COLUMNS = 5    # #, since, what, tier, source
+TODO_CLOSED_COLUMNS = 5  # #, since, what, closed, how
+TIERS = range(1, 7)      # the order of the next-steps skill, 1 = most urgent
+REPORT_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_\d{4}-[a-z]+\.md")
+
+
+def tables(text):
+    """Data rows of every table in the text, table by table."""
+    out, current = [], None
+    for line in text.splitlines():
+        row = cells(line)
+        if row is None:
+            current = None
+            continue
+        if current is None:  # header
+            current = []
+            out.append(current)
+            continue
+        if not is_separator(row):
+            current.append(row)
+    return out
+
+
+def read_todo(path):
+    """The open-items list of one machine.
+
+    Returns None when the file does not exist, otherwise a dict with
+    "processed" (file name of the last processed report, or None), "open"
+    (rows as dicts: id, since, what, tier, source; in file order), "closed"
+    (number of closed rows) and "errors" (what could not be read). The marker
+    is accepted in every language, so a change of language keeps it.
+    """
+    if not path.exists():
+        return None
+    text = path.read_text(encoding="utf-8")
+    processed, errors = None, []
+    markers = tuple(S["todo_marker"] for S in STRINGS.values())
+    for line in text.splitlines():
+        if line.strip().startswith(markers):
+            m = REPORT_NAME.search(line)
+            processed = m.group(0) if m else None
+            break
+    found = tables(text)
+    open_rows = found[0] if found else []
+    closed = found[1] if len(found) > 1 else []
+    items_ = []
+    for row in open_rows:
+        if len(row) != TODO_OPEN_COLUMNS:
+            errors.append(f"row {row[0]!r}: expected {TODO_OPEN_COLUMNS} cells, got {len(row)}")
+            continue
+        tier = row[3].strip("* ")
+        if not tier.isdigit() or int(tier) not in TIERS:
+            errors.append(f"row {row[0]!r}: tier {row[3]!r} is not 1-6")
+            continue
+        items_.append({"id": row[0], "since": row[1], "what": row[2],
+                       "tier": int(tier), "source": row[4]})
+    for row in closed:
+        if len(row) != TODO_CLOSED_COLUMNS:
+            errors.append(f"closed row {row[0]!r}: expected {TODO_CLOSED_COLUMNS} cells, got {len(row)}")
+    return {"processed": processed, "open": items_, "closed": len(closed),
+            "errors": errors}
+
+
+def unprocessed(reports, todo):
+    """Reports after the "processed" marker of todo.md, all of them without one.
+    File names sort in time order, so they are compared as text."""
+    if not todo or not todo["processed"]:
+        return reports
+    return [r for r in reports if r["path"].name > todo["processed"]]
 
 
 def age_days(now, when):
@@ -245,7 +336,8 @@ def cells(line):
     s = line.strip()
     if not s.startswith("|"):
         return None
-    return [c.strip() for c in s.strip("|").split("|")]
+    # An escaped pipe stays inside its cell.
+    return [c.strip() for c in re.split(r"(?<!\\)\|", s.strip("|"))]
 
 
 def is_separator(row):
@@ -411,11 +503,29 @@ def render(reports, host, show_all, now, S):
     return "\n".join(L).rstrip() + "\n"
 
 
+def render_todo(todo, path, S):
+    """The open items of todo.md as a block in front of the report output."""
+    L = [S["todo_title"], ""]
+    if todo is None:
+        L.append(S["todo_missing"].format(path=path))
+    else:
+        for e in todo["errors"]:
+            L.append(S["todo_bad"].format(path=path, error=e))
+        for it in sorted(todo["open"], key=lambda it: it["tier"]):
+            L.append(f"    {it['id']:>4}  {it['tier']}  {it['since']:<10}  {it['what']}")
+        if not todo["open"]:
+            L.append(S["todo_none"])
+    return "\n".join(L) + "\n\n"
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Collect open items from the report history of one machine")
     ap.add_argument("--host", default=socket.gethostname(),
                     help="machine hostname; defaults to this machine")
+    ap.add_argument("--new", action="store_true",
+                    help="only reports not yet processed into todo.md, "
+                         "with its open items printed first")
     ap.add_argument("--all", action="store_true",
                     help="print findings from all reports, not only the latest of each type")
     ap.add_argument("--days", type=int,
@@ -434,13 +544,22 @@ def main():
 
     reports = read_reports(directory)
     now = datetime.datetime.now()
+    head = ""
+    if a.new:
+        todo_path = root / "hosts" / a.host / "todo.md"
+        todo = read_todo(todo_path)
+        head = render_todo(todo, todo_path.relative_to(root), S)
+        reports = unprocessed(reports, todo)
+        if not reports and todo:
+            sys.stdout.write(head + S["new_none"].format(name=todo["processed"]) + "\n")
+            return
     if a.days:
         limit = now - datetime.timedelta(days=a.days)
         reports = [r for r in reports if r["when"] >= limit]
     if not reports:
         sys.exit(S["no_reports"].format(dir=directory))
 
-    sys.stdout.write(render(reports, a.host, a.all, now, S))
+    sys.stdout.write(head + render(reports, a.host, a.all, now, S))
 
 
 if __name__ == "__main__":
