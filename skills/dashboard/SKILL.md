@@ -10,7 +10,8 @@ security audit, the next step and whether the machine's reports are processed,
 each cell with a status icon, and an icon for the type of the machine. It can
 be opened at any time, without an agent. It lives in the hosts repository and
 never leaves (§8), because it is a summary of weak spots. The rows are sorted
-alphabetically by hostname.
+alphabetically by hostname. Machines that belong to somebody else, listed in
+`foreign` in `hosts/sysadmin.toml`, are in a second table below a line.
 
 **Three principles the whole skill rests on:**
 

@@ -19,7 +19,9 @@ dashboard, so the file can be regenerated at any time, by anyone:
 - "processed" from the "Processed up to:" line of todo.md: a report newer than
   it may hold items that are in no list yet, and the cell turns red. This is
   what keeps an item from being forgotten;
-- the icon before the hostname from [kind] in hosts/sysadmin.toml.
+- the icon before the hostname from [kind] in hosts/sysadmin.toml;
+- machines listed under `foreign` there (they belong to somebody else) go into
+  a second table below a horizontal line.
 
 Which items are open is a judgement the script cannot make (see the next-steps
 skill). The agent keeps todo.md, the script only reads it. Each cell links to
@@ -92,6 +94,7 @@ STRINGS = {
         "all_done": "Every machine has todo.md and every report is processed.",
         "not_registered": "{host}: not in hosts/README.md (AGENTS.md §4)",
         "bad_kind": "{host}: missing or invalid type in [kind] of hosts/sysadmin.toml",
+        "bad_foreign": "{host}: in `foreign` of hosts/sysadmin.toml, but has no facts.md",
         "bad_backups": "{path}: expected a first table with at least 5 columns "
                        "(host, state, method, last backup, last restore test)",
     },
@@ -136,6 +139,7 @@ STRINGS = {
         "all_done": "Všechny stroje mají todo.md a všechny reporty jsou zapracované.",
         "not_registered": "{host}: chybí v hosts/README.md (AGENTS.md §4)",
         "bad_kind": "{host}: chybí nebo neplatný typ v [kind] v hosts/sysadmin.toml",
+        "bad_foreign": "{host}: je ve `foreign` v hosts/sysadmin.toml, ale nemá facts.md",
         "bad_backups": "{path}: čekám první tabulku s aspoň 5 sloupci "
                        "(stroj, stav, způsob, poslední záloha, poslední test obnovy)",
     },
@@ -197,13 +201,13 @@ def is_recent(when, now):
     return when is not None and (now - when).days <= MAX_AGE_DAYS
 
 
-def read_kinds(hosts_dir):
-    """{host: type} from [kind] in sysadmin.toml. load_language has validated it."""
+def read_settings(hosts_dir):
+    """sysadmin.toml as a dict. load_language has validated that it parses."""
     path = hosts_dir / "sysadmin.toml"
     if not path.exists():
         return {}
     with open(path, "rb") as f:
-        return tomllib.load(f).get("kind", {})
+        return tomllib.load(f)
 
 
 def list_hosts(hosts_dir):
@@ -330,6 +334,11 @@ def processed_cell(reports, todo, hosts_dir, S):
             pending)
 
 
+def table(rows, S):
+    return ["| " + " | ".join(S["columns"]) + " |", "|" + "---|" * COLUMN_COUNT,
+            *("| " + " | ".join(row) + " |" for row in rows)]
+
+
 def main():
     argparse.ArgumentParser(
         description="Generate the cross-machine overview, hosts/DASHBOARD.md, "
@@ -344,10 +353,12 @@ def main():
 
     hosts, unregistered = list_hosts(hosts_dir)
     backups = read_backups(hosts_dir / "BACKUPS.md", S)
-    kinds = read_kinds(hosts_dir)
+    settings = read_settings(hosts_dir)
+    kinds = settings.get("kind", {})
+    foreign = settings.get("foreign", [])
     now = datetime.datetime.now().replace(second=0, microsecond=0)
 
-    rows, work, bad_kinds = [], [], []
+    own_rows, foreign_rows, work, bad_kinds = [], [], [], []
     for host in hosts:
         host_dir = hosts_dir / host
         reports_dir = host_dir / "reports"
@@ -379,6 +390,7 @@ def main():
         kind = KINDS.get(kinds.get(host))
         if kind is None:
             bad_kinds.append(host)
+        rows = foreign_rows if host in foreign else own_rows
         rows.append([f"{kind or UNKNOWN} {link(f'`{host}`', history.relative_to(hosts_dir))}",
                      backup_cell(backups.get(host), S, now,
                                  backup_source.relative_to(hosts_dir)),
@@ -387,9 +399,10 @@ def main():
 
     lines = [S["title"], ""]
     lines += [line.format(now=stamp_text(now, S)) for line in S["intro"]]
-    lines += ["", "| " + " | ".join(S["columns"]) + " |",
-              "|" + "---|" * COLUMN_COUNT]
-    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    lines += ["", *table(own_rows, S)]
+    if foreign_rows:
+        # The blank line before --- matters: without it, it is a table row.
+        lines += ["", "---", "", *table(foreign_rows, S)]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(S["done"].format(path=path.relative_to(root), count=len(hosts)))
@@ -397,6 +410,8 @@ def main():
         print(S["not_registered"].format(host=host))
     for host in bad_kinds:
         print(S["bad_kind"].format(host=host))
+    for host in sorted(set(foreign) - set(hosts)):
+        print(S["bad_foreign"].format(host=host))
     if work:
         print(S["to_do"])
         for line in work:

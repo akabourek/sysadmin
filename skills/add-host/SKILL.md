@@ -272,6 +272,7 @@ another machine from here; that is done in B, on the machine itself.
    for a row in `hosts/BACKUPS.md`, with the state "none" until the `backup`
    skill has been run for the machine, and for its type under `[kind]` in
    `hosts/sysadmin.toml` (`desktop`, `notebook`, `console` or `server`).
+   A machine that belongs to somebody else also goes into `foreign` there.
    And for `hosts/<hostname>/todo.md`, the open-items list in the format of
    the `next-steps` skill: "Processed up to: —" (no reports yet) and the
    never-run checks as tier 2 rows — system check, security audit, backups.

@@ -208,7 +208,7 @@ hosts/                 SEPARATE PRIVATE GIT REPOSITORY (sysadmin-hosts), ignored
     README.md          registry of managed machines
     BACKUPS.md         backup state of all machines at a glance
     DASHBOARD.md       backups, audit, next step and processed reports of all machines, generated (`dashboard` skill)
-    sysadmin.toml      tool settings: language = "en" | "cs", [remote] machines managed over SSH, [kind] machine types
+    sysadmin.toml      tool settings: language = "en" | "cs", foreign machines of other people, [remote] machines managed over SSH, [kind] machine types
     <hostname>/
         facts.md       detected facts about the machine (distro, DE, package manager, …)
         NOTES.md       what is special about this machine, history of interventions

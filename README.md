@@ -57,6 +57,7 @@ with the language of host files and reports:
 
 ```toml
 language = "en"   # or "cs"
+foreign = []      # machines of other people, below a line in the dashboard: ["host-2"]
 
 [remote]          # machines managed over SSH: hostname = "ssh alias"
 # host-2 = "host-2.local"
