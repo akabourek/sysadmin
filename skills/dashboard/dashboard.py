@@ -21,7 +21,7 @@ dashboard, so the file can be regenerated at any time, by anyone:
   what keeps an item from being forgotten;
 - the icon before the hostname from [kind] in hosts/sysadmin.toml;
 - machines listed under `foreign` there (they belong to somebody else) go into
-  a second table below a horizontal line.
+  a second table below a title and a horizontal line.
 
 Which items are open is a judgement the script cannot make (see the next-steps
 skill). The agent keeps todo.md, the script only reads it. Each cell links to
@@ -69,6 +69,7 @@ STRINGS = {
             "🖥️ desktop · 💻 notebook · 🎮 game console · 🗄️ server",
         ],
         "columns": ["Host", "Backups", "Audit", "Next step", "Processed"],
+        "foreign_title": "### Machines of other people that I manage",
         "restore": "restore test {date}",
         "restore_untested": "no verified restore test",
         "record_old": "record older than the schedule",
@@ -114,6 +115,7 @@ STRINGS = {
             "🖥️ desktop · 💻 notebook · 🎮 herní konzole · 🗄️ server",
         ],
         "columns": ["Stroj", "Zálohy", "Audit", "Další krok", "Zapracováno"],
+        "foreign_title": "### Cizí stroje, které spravuji",
         "restore": "test obnovy {date}",
         "restore_untested": "bez ověřeného testu obnovy",
         "record_old": "záznam starší než interval",
@@ -401,8 +403,7 @@ def main():
     lines += [line.format(now=stamp_text(now, S)) for line in S["intro"]]
     lines += ["", *table(own_rows, S)]
     if foreign_rows:
-        # The blank line before --- matters: without it, it is a table row.
-        lines += ["", "---", "", *table(foreign_rows, S)]
+        lines += ["", S["foreign_title"], "", "---", "", *table(foreign_rows, S)]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(S["done"].format(path=path.relative_to(root), count=len(hosts)))
